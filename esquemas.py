@@ -33,3 +33,8 @@ class Respuesta(BaseModel):
     respuesta: str
     fuentes: list[Fuente]
     historial: list[Mensaje]
+    
+# Lo que devuelve la API al listar los archivos (salida).
+class Archivos(BaseModel):
+    archivos: list[str]
+    cantidad_pedazos: int

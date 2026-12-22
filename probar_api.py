@@ -1,8 +1,55 @@
 """ Chat de consola que le pregunta a la API (un cliente de verdad) """
 
-import requests
+import os
 
-URL = "http://127.0.0.1:8000/preguntar"
+import requests
+from dotenv import load_dotenv
+
+load_dotenv()
+URL_API = "http://127.0.0.1:8000"
+HEADERS = {"X-API-Key": os.getenv("CLAVE_API")}
+
+
+# Le pide a la API la lista de archivos indexados.
+# Recibe: nada.
+# Devuelve: la lista de nombres de archivo,
+#           o None si no se pudo conectar o la API respondió con un error.
+def pedir_archivos():
+    try:
+        respuesta = requests.get(f"{URL_API}/archivos", headers=HEADERS)
+    except requests.exceptions.ConnectionError:
+        print("❌ No se pudo conectar con la API. ¿Está levantada?")
+        return None
+
+    if respuesta.status_code != 200:
+        print(f"❌ Error {respuesta.status_code}: {respuesta.text}")
+        return None
+
+    datos = respuesta.json()
+    return datos["archivos"]
+
+
+# Sube un PDF a la API para que lo indexe.
+# Recibe: la ruta del PDF en esta computadora.
+# Devuelve: el diccionario de la respuesta (archivos y cantidad de pedazos),
+#           o None si el archivo no existe, no se pudo conectar o la API respondió con un error.
+def subir_pdf(ruta):
+    if not os.path.exists(ruta):
+        print(f"❌ No existe el archivo {ruta}")
+        return None
+
+    try:
+        with open(ruta, "rb") as pdf:
+            respuesta = requests.post(f"{URL_API}/indexar", headers=HEADERS, files={"archivo": pdf})
+    except requests.exceptions.ConnectionError:
+        print("❌ No se pudo conectar con la API. ¿Está levantada?")
+        return None
+
+    if respuesta.status_code != 200:
+        print(f"❌ Error {respuesta.status_code}: {respuesta.text}")
+        return None
+
+    return respuesta.json()
 
 
 # Le manda una pregunta a la API, junto con el historial y el archivo elegido.
@@ -13,7 +60,7 @@ URL = "http://127.0.0.1:8000/preguntar"
 def preguntar_api(pregunta, historial, archivo):
     cuerpo = {"pregunta": pregunta, "historial": historial, "archivo": archivo}
     try:
-        respuesta = requests.post(URL, json=cuerpo)
+        respuesta = requests.post(f"{URL_API}/preguntar", headers=HEADERS, json=cuerpo)
     except requests.exceptions.ConnectionError:
         print("❌ No se pudo conectar con la API. ¿Está levantada?")
         return None
@@ -37,9 +84,9 @@ def mostrar_respuesta(datos):
             print(f"  [{fuente['numero']}] {fuente['archivo']}, pág. {fuente['pagina']}")
 
 
-# El chat: lee preguntas y comandos, le pregunta a la API y guarda el historial que vuelve.
+# El chat: lee preguntas y comandos, habla con la API y guarda el historial que vuelve.
 def main():
-    print("Chat con la API ('usar <archivo>', 'usar todos', 'nuevo', 'salir')")
+    print("Chat con la API ('archivos', 'subir <ruta>', 'usar <archivo>', 'usar todos', 'nuevo', 'salir')")
     historial = []
     archivo = None  # None = buscar en todos
 
@@ -62,12 +109,38 @@ def main():
             print("Conversación nueva.")
             continue
 
+        if entrada == "archivos":
+            nombres = pedir_archivos()
+            if nombres is not None:
+                print("Archivos indexados:")
+                for nombre in nombres:
+                    print(f"  - {nombre}")
+            continue
+
+        if entrada.startswith("subir "):
+            ruta = entrada[6:].strip()
+            print("Subiendo e indexando (puede tardar)...")
+            datos = subir_pdf(ruta)
+            if datos is not None:
+                print(f"Listo. Archivos: {datos['archivos']} ({datos['cantidad_pedazos']} pedazos)")
+            continue
+
         if entrada.startswith("usar "):
             nombre = entrada[5:].strip()
             if nombre == "todos":
                 archivo = None
-            else:
-                archivo = nombre
+                historial = []
+                print("Buscando en: todos. Conversación nueva.")
+                continue
+
+            nombres = pedir_archivos()
+            if nombres is None:
+                continue
+            if nombre not in nombres:
+                print(f"❌ {nombre} no está indexado. Usá 'archivos' para ver cuáles hay.")
+                continue
+
+            archivo = nombre
             historial = []
             print(f"Buscando en: {nombre}. Conversación nueva.")
             continue
