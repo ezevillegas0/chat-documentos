@@ -16,3 +16,6 @@ UMBRAL = 0.3                        # similitud mínima para considerar un pedaz
 MODELO_CLAUDE = "claude-haiku-4-5"
 MAX_TOKENS = 1000
 MAX_MENSAJES = 10                   # mensajes del historial que se recuerdan
+
+# ---------- Registro de consultas ----------
+URL_BASE_DATOS = "sqlite:///consultas.db"   # base de datos donde se guarda cada consulta

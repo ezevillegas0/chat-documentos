@@ -7,8 +7,10 @@ from fastapi import FastAPI, HTTPException, UploadFile, Depends
 from asistente import fuentes_citadas, responder
 from base import archivos_indexados, contar_pedazos, indexar, obtener_base
 from config import CARPETA_DOCUMENTOS
-from esquemas import Archivos, Pregunta, Respuesta
 from seguridad import verificar_clave
+
+from db import guardar_consulta, listar_consultas
+from esquemas import Archivos, Consultas, Pregunta, Respuesta
 
 # Configuracion como se muestran todos los mensajes del programa.
 logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(name)s | %(message)s")
@@ -64,6 +66,15 @@ def preguntar(pedido: Pregunta):
             "texto": documento.page_content,
         }
         fuentes.append(fuente)
+
+    try:
+        consulta_id = guardar_consulta(pedido.pregunta, texto, pedido.archivo, len(fuentes))
+        logger.info(f"Consulta guardada con id {consulta_id}")
+    except Exception:
+        logger.exception("No se pudo guardar la consulta en el registro")
+
+    logger.info(f"Respuesta enviada con {len(fuentes)} fuentes")
+    return {"respuesta": texto, "fuentes": fuentes, "historial": historial}
         
     logger.info(f"Respuesta enviada con {len(fuentes)} fuentes")
     return {"respuesta": texto, "fuentes": fuentes, "historial": historial}
@@ -99,3 +110,17 @@ def subir_pdf(archivo: UploadFile):
     logger.info(f"Indexación terminada: {cantidad} pedazos")
     nombres = archivos_indexados(base)
     return {"archivos": nombres, "cantidad_pedazos": cantidad}
+
+# Muestra las últimas consultas del registro, de la más nueva a la más vieja.
+# Recibe (query): limite (20 si no se manda, máximo 100) y solo_sin_fuentes
+#                 (False si no se manda): si es True, solo las que no tuvieron fuentes.
+# Devuelve: la lista de consultas (vacía si no hay ninguna que cumpla).
+#           Si limite está fuera de 1 a 100, responde 400.
+@app.get("/consultas", response_model=Consultas, dependencies=[Depends(verificar_clave)])
+def ver_consultas(limite: int = 20, solo_sin_fuentes: bool = False):
+    if limite < 1 or limite > 100:
+        raise HTTPException(status_code=400, detail="El límite tiene que estar entre 1 y 100")
+
+    consultas = listar_consultas(limite, solo_sin_fuentes)
+    return {"consultas": consultas}
+        

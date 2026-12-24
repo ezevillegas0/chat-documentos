@@ -61,8 +61,15 @@ def responder_falso(base, historial, pregunta, archivo=None):
     historial.append({"role": "assistant", "content": texto})
     return texto, documentos, pregunta
 
+# Reemplazo de mentira de guardar_consulta(): no escribe en la base de datos.
+# Recibe: lo mismo que guardar_consulta().
+# Devuelve: un id fijo.
+def guardar_consulta_falso(pregunta, respuesta, archivo, cantidad_fuentes):
+    return 1
+
 # Con responder() reemplazado, /preguntar tiene que armar bien la respuesta, las fuentes y el historial.
 def test_preguntar_ok(monkeypatch):
+    monkeypatch.setattr(api, "guardar_consulta", guardar_consulta_falso)
     monkeypatch.setattr(api, "responder", responder_falso)
 
     respuesta = cliente.post("/preguntar", headers=HEADERS, json={"pregunta": "¿El envío es gratis?"})
@@ -149,3 +156,35 @@ def test_indexar_no_guarda_fuera_de_la_carpeta(monkeypatch, tmp_path):
     assert respuesta.status_code == 200
     assert (carpeta / "escapar.pdf").exists()
     assert not (tmp_path / "escapar.pdf").exists()
+    
+# --- /consultas ---
+
+# Sin clave, /consultas tiene que responder 401.
+def test_consultas_sin_clave():
+    respuesta = cliente.get("/consultas")
+    assert respuesta.status_code == 401
+
+
+# Un límite fuera de 1 a 100 tiene que responder 400.
+def test_consultas_limite_invalido():
+    respuesta_cero = cliente.get("/consultas", headers=HEADERS, params={"limite": 0})
+    respuesta_grande = cliente.get("/consultas", headers=HEADERS, params={"limite": 101})
+
+    assert respuesta_cero.status_code == 400
+    assert respuesta_grande.status_code == 400
+
+
+# /consultas tiene que pasarle el límite y el filtro a listar_consultas() y devolver lo que da.
+def test_consultas_pasa_los_filtros(monkeypatch):
+    recibidos = []
+
+    def listar_que_anota(limite, solo_sin_fuentes=False):
+        recibidos.append((limite, solo_sin_fuentes))
+        return []
+
+    monkeypatch.setattr(api, "listar_consultas", listar_que_anota)
+    respuesta = cliente.get("/consultas", headers=HEADERS, params={"limite": 5, "solo_sin_fuentes": True})
+
+    assert respuesta.status_code == 200
+    assert respuesta.json() == {"consultas": []}
+    assert recibidos == [(5, True)]

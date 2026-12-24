@@ -4,6 +4,9 @@ from typing import Literal
 from pydantic import BaseModel, Field
 from config import MAX_MENSAJES
 
+from datetime import datetime
+from typing import Literal
+
 # Un mensaje de la conversación, con el mismo formato que usa asistente.py.
 class Mensaje(BaseModel):
     role: Literal["user", "assistant"]
@@ -38,3 +41,16 @@ class Respuesta(BaseModel):
 class Archivos(BaseModel):
     archivos: list[str]
     cantidad_pedazos: int
+    
+# Una consulta guardada en el registro.
+class ConsultaGuardada(BaseModel):
+    id: int
+    fecha: datetime
+    pregunta: str
+    respuesta: str
+    archivo: str | None
+    cantidad_fuentes: int
+
+# Lo que devuelve la API al listar el registro de consultas (salida).
+class Consultas(BaseModel):
+    consultas: list[ConsultaGuardada]
